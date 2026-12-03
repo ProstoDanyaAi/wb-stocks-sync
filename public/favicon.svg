@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="WB Sync">
+  <rect width="32" height="32" rx="7" fill="#6a1b9a"/>
+  <path fill="#fff" d="M8 10h4.2l2.4 9.2L17 10h4.2l-4.8 16H12L8 10zm12.5 0H24v16h-3.5V10z"/>
+  <circle cx="24" cy="22" r="3" fill="#7fd48a"/>
+</svg>

@@ -1,0 +1,9 @@
+node_modules/
+data/sync.db*
+data/local.settings.json
+.env
+.env.local
+.DS_Store
+dist/
+*.zip
+data/exchange/.~lock.*

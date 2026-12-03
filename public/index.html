@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Локальный дашборд синхронизации остатков FBS: CSV, очередь, PUT в Wildberries."
+    />
+    <title>WB Stocks Sync</title>
+    <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Перейти к содержимому</a>
+    <div class="layout">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">FBS · stocks.csv · синхронизация в WB</p>
+          <h1>Синхронизация остатков Wildberries</h1>
+        </div>
+        <div class="hero-actions">
+          <span class="worker-pill" id="worker-pill" title="Воркер">Воркер —</span>
+          <button type="button" class="btn btn-small" id="settings-btn">Настройки</button>
+          <button type="button" class="btn btn-small btn-accent" id="verify-btn">
+            Проверка
+          </button>
+          <button type="button" class="btn" id="refresh-btn">Обновить</button>
+        </div>
+      </header>
+
+      <nav class="steps" aria-label="Разделы дашборда">
+        <article class="step is-active" data-step="1">
+          <span class="step-num">1</span>
+          <h2>Сводка</h2>
+        </article>
+        <article class="step" data-step="3">
+          <span class="step-num">2</span>
+          <h2>Ошибки</h2>
+        </article>
+        <article class="step" data-step="4">
+          <span class="step-num">3</span>
+          <h2>Логи API</h2>
+        </article>
+      </nav>
+
+      <main id="main-content">
+      <section class="panel" id="panel-summary">
+        <div class="csv-bar">
+          <div class="csv-bar-main">
+            <span>Последнее чтение CSV: <strong id="csv-read-at">—</strong></span>
+          </div>
+          <div class="csv-bar-actions">
+            <span class="countdown" id="csv-countdown">До след. опроса: —</span>
+            <button type="button" class="btn btn-small" id="trigger-csv-btn">
+              Прочитать изменения в CSV
+            </button>
+          </div>
+        </div>
+
+        <section class="block block-upload" aria-labelledby="upload-title">
+          <div class="block-head upload-head">
+            <h2 id="upload-title">Заливка в WB</h2>
+            <div class="upload-controls">
+              <span class="upload-mode-pill" id="upload-mode-pill" title="Режим заливки">
+                Авто: по одному SKU
+              </span>
+              <label class="bulk-size" title="Только для кнопки «Пакетом»">
+                <span class="sr-only">Размер пакета</span>
+                <input
+                  type="number"
+                  id="bulk-batch-size"
+                  min="1"
+                  max="1000"
+                  value="100"
+                  title="Позиций в одном PUT"
+                />
+              </label>
+              <button type="button" class="btn btn-small btn-accent" id="upload-bulk-btn">
+                Пакетом (1 запрос)
+              </button>
+              <button type="button" class="btn btn-small btn-danger" id="clear-upload-btn">
+                Очистить
+              </button>
+            </div>
+          </div>
+          <div class="upload-grid">
+            <div>
+              <span class="label">Начало</span>
+              <strong id="pass-started">—</strong>
+            </div>
+            <div>
+              <span class="label">Конец</span>
+              <strong id="pass-completed">—</strong>
+            </div>
+          </div>
+          <p class="auto-paused-hint is-hidden" id="auto-pause-hint"></p>
+          <div class="progress-wrap" id="progress-wrap" hidden>
+            <div class="progress-meta">
+              <span id="progress-label">Выполнено 0 / 0</span>
+              <span id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="block block-changes" aria-labelledby="changes-title">
+          <header class="block-head">
+            <h2 id="changes-title">Изменения по CSV</h2>
+            <div class="head-badges">
+              <span class="badge badge-ok" id="badge-ok">успешно 0</span>
+              <span class="badge badge-wait" id="badge-wait">в очереди 0</span>
+              <span class="badge badge-fail" id="badge-fail">не прошло 0</span>
+            </div>
+          </header>
+          <p class="legend" id="legend">
+            <span class="lg lg-pending">меняется</span>
+            <span class="lg lg-done">изменено</span>
+            <span class="lg lg-deleted">удалено</span>
+            <span class="lg lg-retry">повтор из‑за ошибки</span>
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th><button type="button" class="th-sort" data-sort="barcode">Баркод</button></th>
+                  <th><button type="button" class="th-sort" data-sort="amount_before">Было</button></th>
+                  <th><button type="button" class="th-sort" data-sort="amount">Стало</button></th>
+                  <th>На WB сейчас</th>
+                  <th><button type="button" class="th-sort" data-sort="status">Статус</button></th>
+                  <th>Первая публикация</th>
+                  <th><button type="button" class="th-sort" data-sort="updated">Обновление</button></th>
+                </tr>
+              </thead>
+              <tbody id="changes-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="status-line" id="status-line" role="status"></p>
+      </section>
+
+      <section class="panel is-hidden" id="panel-failures">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Баркод</th>
+                <th>Остаток</th>
+                <th>Статус</th>
+                <th>Ошибка</th>
+              </tr>
+            </thead>
+            <tbody id="failures-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel is-hidden" id="panel-logs">
+        <div class="log-list" id="logs-list"></div>
+      </section>
+      </main>
+
+      <footer class="site-footer">
+        <nav class="footer-nav" aria-label="Навигация внизу страницы">
+          <a href="#main-content" data-step="1">Сводка</a>
+          <a href="#main-content" data-step="3">Ошибки</a>
+          <a href="#main-content" data-step="4">Логи API</a>
+          <a href="/privacy">Политика данных</a>
+          <a
+            href="https://t.me/prosto_danya_ru"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Telegram @prosto_danya_ru
+          </a>
+        </nav>
+      </footer>
+    </div>
+
+    <dialog class="confirm-dialog settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <h3 id="settings-title">Настройки API</h3>
+      <p class="confirm-text">
+        Токен и URL можно задать здесь (сохраняется в <code>data/local.settings.json</code>, в git
+        не попадает) или через <code>.env.local</code>.
+      </p>
+      <div id="settings-alert" class="form-alert is-hidden" role="alert" aria-live="assertive"></div>
+      <form id="settings-form" class="settings-form" novalidate>
+        <label class="field">
+          <span id="lbl-token">WB_TOKEN</span>
+          <input
+            type="password"
+            name="wbToken"
+            id="sett-token"
+            autocomplete="off"
+            aria-labelledby="lbl-token"
+            aria-describedby="sett-token-hint sett-err-token"
+            placeholder="новый токен (оставьте пустым, чтобы не менять)"
+          />
+          <small id="sett-token-hint" class="muted"></small>
+          <small id="sett-err-token" class="field-error" hidden></small>
+        </label>
+        <label class="field">
+          <span id="lbl-market">Marketplace API</span>
+          <input
+            type="url"
+            name="marketplaceApi"
+            id="sett-market"
+            required
+            autocomplete="url"
+            aria-labelledby="lbl-market"
+            aria-describedby="sett-err-market"
+          />
+          <small id="sett-err-market" class="field-error" hidden></small>
+        </label>
+        <label class="field">
+          <span id="lbl-content">Content API</span>
+          <input
+            type="url"
+            name="contentApi"
+            id="sett-content"
+            required
+            autocomplete="url"
+            aria-labelledby="lbl-content"
+            aria-describedby="sett-err-content"
+          />
+          <small id="sett-err-content" class="field-error" hidden></small>
+        </label>
+        <label class="field">
+          <span id="lbl-warehouse">Склад (warehouseId)</span>
+          <input
+            type="number"
+            name="warehouseId"
+            id="sett-warehouse"
+            required
+            min="1"
+            inputmode="numeric"
+            aria-labelledby="lbl-warehouse"
+            aria-describedby="sett-err-warehouse"
+          />
+          <small id="sett-err-warehouse" class="field-error" hidden></small>
+        </label>
+        <label class="field">
+          <span id="lbl-csv">Путь к stocks.csv</span>
+          <input
+            type="text"
+            name="stocksCsvPath"
+            id="sett-csv"
+            required
+            autocomplete="off"
+            aria-labelledby="lbl-csv"
+            aria-describedby="sett-err-csv"
+          />
+          <small id="sett-err-csv" class="field-error" hidden></small>
+        </label>
+        <label class="field">
+          <span id="lbl-interval">Интервал опроса CSV (мс)</span>
+          <input
+            type="number"
+            name="syncIntervalMs"
+            id="sett-interval"
+            required
+            min="5000"
+            max="3600000"
+            step="1000"
+            inputmode="numeric"
+            aria-labelledby="lbl-interval"
+            aria-describedby="sett-err-interval"
+          />
+          <small id="sett-err-interval" class="field-error" hidden></small>
+        </label>
+      </form>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-small" id="settings-cancel">Закрыть</button>
+        <button type="submit" class="btn btn-small btn-accent" form="settings-form" id="settings-save">
+          Сохранить
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="confirm-dialog" id="confirm-clear-dialog" aria-labelledby="confirm-clear-title">
+      <h3 id="confirm-clear-title">Очистить заливку?</h3>
+      <p class="confirm-text">
+        Очередь в WB будет отменена, таблица «Изменения» очистится. Новая заливка —
+        только после «Прочитать изменения в CSV».
+      </p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-small" id="confirm-clear-cancel">Отмена</button>
+        <button type="button" class="btn btn-small btn-danger" id="confirm-clear-ok">
+          Очистить
+        </button>
+      </div>
+    </dialog>
+
+    <script src="/assets/app.js" type="module"></script>
+  </body>
+</html>
