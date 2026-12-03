@@ -2,6 +2,8 @@
 
 Синхронизация остатков FBS: `stocks.csv` → Wildberries Marketplace API (PUT по одному SKU).
 
+**Репозиторий:** [github.com/ProstoDanyaAi/wb-stocks-sync](https://github.com/ProstoDanyaAi/wb-stocks-sync)
+
 **Стек:** Node.js 22 · TypeScript · `node:http` · SQLite · статический UI (HTML/CSS/JS).
 
 ## Запуск одной командой
